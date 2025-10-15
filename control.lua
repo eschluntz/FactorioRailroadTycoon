@@ -3,14 +3,16 @@ local blueprints = require("tycoon-blueprints")
 
 function print_table(t, indent)
     indent = indent or ''
+    if type(t) ~= 'table' then
+        log(indent .. tostring(t))
+        return
+    end
     for key, value in pairs(t) do
         if type(value) == 'table' then
             log(indent .. tostring(key) .. ':')
-            -- game.print(indent .. tostring(key) .. ':')
             print_table(value, indent .. '  ')
         else
             log(indent .. tostring(key) .. ': ' .. tostring(value))
-            -- game.print(indent .. tostring(key) .. ': ' .. tostring(value))
         end
     end
 end
@@ -32,11 +34,10 @@ COAL = "coal"
 URANIUM_ORE = "uranium-ore"
 CRUDE_OIL = "crude-oil"
 
--- global state
-IN_MIDDLE_OF_ORE_PATCH_GEN = false; 
-BUILT_AREAS = {}; -- {{min_x, max_x, min_y, max_y},...}
-BUILT_POINTS = {} -- {{x,y},...}
-BUILDING_INDEX = 1;
+storage.IN_MIDDLE_OF_ORE_PATCH_GEN = false
+storage.BUILT_AREAS = {} -- {{min_x, max_x, min_y, max_y},...}
+storage.BUILT_POINTS = {} -- {{x,y},...}
+storage.BUILDING_INDEX = 1
 local BUILDINGS = {
     {blueprints.powerplant_1, blueprints.powerplant_2, blueprints.powerplant_3},
     -- smelters
@@ -188,7 +189,7 @@ end
 function try_and_track_build_blueprint(bp_string, surface, offset)
     local new_area = _get_bounding_box_for_blueprint(bp_string, surface, offset)
 
-    for _, area in pairs(BUILT_AREAS) do
+    for _, area in pairs(storage.BUILT_AREAS) do
         if _do_areas_intersect(new_area, area) then
             log("blocked area!")
             return false;
@@ -199,8 +200,8 @@ function try_and_track_build_blueprint(bp_string, surface, offset)
     print_table(offset, "  ")
 
     build_blueprint_from_string(bp_string, surface, offset);
-    table.insert(BUILT_AREAS, new_area);
-    table.insert(BUILT_POINTS, offset)
+    table.insert(storage.BUILT_AREAS, new_area)
+    table.insert(storage.BUILT_POINTS, offset)
     return true;
 
 end
@@ -210,6 +211,7 @@ function research_train_tech(player)
     if player and player.force then
         -- List of technologies to be researched
         local technologies = {
+            "steam-power",
             "automation",
             "logistics",
             "electronics",
@@ -272,7 +274,7 @@ function build_starter_base(surface)
     storehouse.insert{name="cliff-explosives", count=30}
     storehouse.insert{name="transport-belt", count=500}
     storehouse.insert{name="fast-inserter", count=100}
-    storehouse.insert{name="stack-filter-inserter", count=50}
+    storehouse.insert{name="stack-inserter", count=50} -- stack-filter-inserter removed in Factorio 2.0
     storehouse.insert{name="landfill", count=500}
 end
 
@@ -284,7 +286,7 @@ function build_cities_in_chunk_generation(event)
 
     -- sparsity: min distance to other locations
     local min_dist = 150
-    for _, pt in pairs(BUILT_POINTS) do
+    for _, pt in pairs(storage.BUILT_POINTS) do
         if (position.x - pt.x)^2 + (position.y - pt.y)^2 < min_dist^2 then
             return
         end
@@ -297,13 +299,13 @@ function build_cities_in_chunk_generation(event)
     end
 
     -- build through the rotation of buildings
-    local which_variant_index = math.random(#BUILDINGS[BUILDING_INDEX])
-    local success = try_and_track_build_blueprint(BUILDINGS[BUILDING_INDEX][which_variant_index], surface, position);
+    local which_variant_index = math.random(#BUILDINGS[storage.BUILDING_INDEX])
+    local success = try_and_track_build_blueprint(BUILDINGS[storage.BUILDING_INDEX][which_variant_index], surface, position)
 
     if success then -- rotate to the next building
-        BUILDING_INDEX = BUILDING_INDEX + 1
-        if BUILDING_INDEX > #BUILDINGS then  -- damn zero indexing makes mod not work directly
-            BUILDING_INDEX = 1
+        storage.BUILDING_INDEX = storage.BUILDING_INDEX + 1
+        if storage.BUILDING_INDEX > #BUILDINGS then  -- damn zero indexing makes mod not work directly
+            storage.BUILDING_INDEX = 1
         end
     end
 
@@ -326,7 +328,7 @@ function build_mines_in_chunk_generation(event)
     end
 
     -- error checking done
-    IN_MIDDLE_OF_ORE_PATCH_GEN = true;  -- used to prevent multiple threads
+    storage.IN_MIDDLE_OF_ORE_PATCH_GEN = true  -- used to prevent multiple threads
 
     local ore_position = this_chunk_ores[1].position
     surface.request_to_generate_chunks(ore_position, 2);
@@ -368,17 +370,17 @@ function build_mines_in_chunk_generation(event)
     local direction = math.random(4)  -- [up, down, left, right]
     try_and_track_build_blueprint(possible_mines[mine_size][direction], surface, ore_center);
 
-    IN_MIDDLE_OF_ORE_PATCH_GEN = false;  -- let other threads resume
+    storage.IN_MIDDLE_OF_ORE_PATCH_GEN = false  -- let other threads resume
 end
 
 
-script.on_event(defines.events.on_chunk_generated, function(event) 
-    if IN_MIDDLE_OF_ORE_PATCH_GEN then
-        return;
+script.on_event(defines.events.on_chunk_generated, function(event)
+    if storage.IN_MIDDLE_OF_ORE_PATCH_GEN then
+        return
     end
 
-    build_mines_in_chunk_generation(event);
-    build_cities_in_chunk_generation(event);
+    build_mines_in_chunk_generation(event)
+    build_cities_in_chunk_generation(event)
 
 end)
 
@@ -389,6 +391,9 @@ script.on_event(defines.events.on_player_created, function(event)
     -- positive X and Y are down and to the rights
     local player = game.players[event.player_index]
     local surface = player.surface
+
+    -- Show intro tip to the player
+    player.print("Welcome to Railroad Tycoon!\nTip: Start by crafting 50 iron plates by hand to research Steam Power and get pipes, then connect the boiler to a water source to start generating power. You'll also want to craft your first Lab with some iron plates.")
 
     -- start with basic stuff researched
     research_train_tech(player)
