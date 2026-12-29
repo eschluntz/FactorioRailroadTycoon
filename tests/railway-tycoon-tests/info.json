@@ -1,0 +1,9 @@
+{
+  "name": "railway-tycoon-tests",
+  "version": "0.1.0",
+  "title": "Railway Tycoon tests",
+  "author": "erik",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1", "railway-tycoon"],
+  "description": "Development only. Drives the Railway Tycoon test suite when the game runs with --test-scenario. Never enable this in a real game."
+}

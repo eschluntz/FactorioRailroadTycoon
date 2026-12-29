@@ -1,0 +1,9 @@
+{
+  "name": "railway-tycoon",
+  "version": "0.2.1",
+  "title": "Railway Tycoon",
+  "author": "erik",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1"],
+  "description": "The mines and factories are already built and scattered across the map. Lay the rails and run the trains that connect them. Everything else is vanilla."
+}
